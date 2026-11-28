@@ -1,0 +1,14 @@
+{
+  "name": "reelmind",
+  "version": "1.0.0",
+  "description": "A private, locally hosted movie recommender that learns your taste. No sponsored picks, no mainstream filler.",
+  "main": "server.js",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.17"
+  },
+  "license": "MIT"
+}
