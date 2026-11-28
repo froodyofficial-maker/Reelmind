@@ -28,6 +28,22 @@ TMDB_API_KEY=xxxx OMDB_API_KEY=yyyy node server.js
 
 Then create a profile, pick **5 movies you love**, and your first recommendations are built from them straight away.
 
+## Use it on the web (GitHub Pages)
+
+Reelmind also runs as a static website, with no server needed. The whole recommendation engine runs inside your browser:
+
+**https://froodyofficial-maker.github.io/Reelmind/**
+
+- **Your data stays in your browser.** Profiles, ratings, preferences and API keys are saved in that browser's storage (IndexedDB), never on GitHub or any server. Each visitor enters their own TMDb/OMDb keys.
+- **Back it up.** Use *Settings → Backup* to download a backup file, and to restore it in another browser or on another computer. Clearing your browser's site data erases everything, so keep a backup.
+- **Same engine.** The web version and `node server.js` run the same code (`lib/`), so recommendations behave identically. They keep separate data.
+
+**Publishing (repo owner):** the site is built into `docs/`. In the repo's **Settings → Pages**, set *Source: Deploy from a branch*, *Branch: `main`* and *folder: `/docs`*. (Serving the repo root works too; it forwards to `docs/`.) After changing anything in `lib/`, `web/` or `public/`, rebuild the site:
+
+```bash
+npm run build:web
+```
+
 ## How it works
 
 ### Your taste profile
@@ -109,13 +125,17 @@ The **Profile** page shows:
 
 ## Project layout
 ```
-server.js            HTTP server and JSON API (no framework)
+server.js            local HTTP server (no framework)
 lib/recommender.js   taste profile, candidate generation, scoring, row assembly
 lib/tmdb.js          TMDb client + disk cache
 lib/omdb.js          OMDb client (IMDb ratings) + disk cache
 lib/prefs.js         advanced preferences: validation, hard filters, home layout
 lib/store.js         atomic JSON-file persistence
-lib/auth.js          scrypt password hashing, session cookies
+lib/api.js           every API route — shared by the Node server and the browser build
+lib/auth.js          scrypt password hashing, session cookies (Node)
+web/                 browser stand-ins: IndexedDB storage, Web Crypto passwords, in-browser API
+build-web.js         bundles lib/ + web/ + public/ into docs/ for GitHub Pages
+docs/                the built static site (generated — don't edit by hand)
 public/              single-page app (vanilla JS + CSS, dark UI)
 data/                created on first run — your profiles, ratings and caches
 ```

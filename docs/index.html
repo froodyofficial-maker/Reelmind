@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0a0b0f">
+  <title>Reelmind</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header id="nav" class="nav" hidden>
+    <a href="#/home" class="brand" aria-label="Reelmind home">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="16" cy="9.5" r="2.6" fill="currentColor"/><circle cx="16" cy="22.5" r="2.6" fill="currentColor"/><circle cx="9.5" cy="16" r="2.6" fill="currentColor"/><circle cx="22.5" cy="16" r="2.6" fill="currentColor"/></svg>
+      <span>Reelmind</span>
+    </a>
+    <nav class="nav-links">
+      <a href="#/home" data-nav="home">For you</a>
+      <a href="#/library" data-nav="library">Library</a>
+      <a href="#/taste" data-nav="taste">Taste</a>
+      <a href="#/profile" data-nav="profile">Profile</a>
+    </nav>
+    <form class="nav-search" id="navSearch" role="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <input type="search" name="q" placeholder="Search movies" autocomplete="off" aria-label="Search movies">
+    </form>
+    <div class="nav-user">
+      <button class="avatar-btn" id="avatarBtn" aria-haspopup="menu" aria-expanded="false"></button>
+      <div class="menu" id="userMenu" role="menu" hidden>
+        <div class="menu-head" id="menuHead"></div>
+        <a href="#/profile" role="menuitem">Profile & stats</a>
+        <a href="#/settings" role="menuitem">Settings</a>
+        <button type="button" data-action="switch-profile" role="menuitem">Switch profile</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="app" tabindex="-1"></main>
+
+  <div id="modal" class="modal" hidden>
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-label="Movie details">
+      <button class="modal-close" data-close aria-label="Close">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      </button>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="tip" class="tip" role="tooltip" hidden></div>
+  <script src="js/engine.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

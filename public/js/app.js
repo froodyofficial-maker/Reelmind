@@ -25,15 +25,23 @@
   const RATING_WORDS = ['', 'Awful', 'Terrible', 'Bad', 'Poor', 'Meh', 'Okay', 'Good', 'Great', 'Amazing', 'Masterpiece'];
   const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
+  // On GitHub Pages the whole engine runs in this browser (window.ReelmindLocal);
+  // locally it talks to the Node server over HTTP. Both return the same JSON.
+  const WEB = !!window.ReelmindLocal;
   async function api(path, { method = 'GET', body } = {}) {
-    const res = await fetch(path, {
-      method,
-      headers: body ? { 'content-type': 'application/json' } : {},
-      body: body ? JSON.stringify(body) : undefined,
-      credentials: 'same-origin',
-    });
-    let data = {};
-    try { data = await res.json(); } catch { /* empty */ }
+    let res; let data = {};
+    if (WEB) {
+      const out = await window.ReelmindLocal.request(method, path, body);
+      res = { ok: out.status < 400, status: out.status }; data = out.data || {};
+    } else {
+      res = await fetch(path, {
+        method,
+        headers: body ? { 'content-type': 'application/json' } : {},
+        body: body ? JSON.stringify(body) : undefined,
+        credentials: 'same-origin',
+      });
+      try { data = await res.json(); } catch { /* empty */ }
+    }
     if (!res.ok) {
       const err = new Error(data.error || `Request failed (${res.status})`);
       err.status = res.status; err.code = data.code;
@@ -312,7 +320,9 @@
     <div class="center-screen"><div class="panel">
       <span class="eyebrow">${editing ? 'API keys' : 'Welcome to Reelmind'}</span>
       <h1>${editing ? 'Update your API keys' : 'Connect your movie data'}</h1>
-      <p>Reelmind runs entirely on your machine. It uses two free APIs: TMDb for posters, cast, trailers and discovery, and OMDb for real IMDb ratings. Your keys are stored only in your local data folder.</p>
+      <p>${WEB
+        ? 'Reelmind runs entirely in your browser. It uses two free APIs: TMDb for posters, cast, trailers and discovery, and OMDb for real IMDb ratings. Your keys, profiles and ratings are saved only in this browser — never on GitHub or any server.'
+        : 'Reelmind runs entirely on your machine. It uses two free APIs: TMDb for posters, cast, trailers and discovery, and OMDb for real IMDb ratings. Your keys are stored only in your local data folder.'}</p>
       <div class="steps">
         <div><b>1. TMDb</b> — create a free account, then go to <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">Settings → API</a>. Paste either the <b>API Key</b> or the <b>API Read Access Token</b>.</div>
         <div><b>2. OMDb</b> — get a free key at <a href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noopener">omdbapi.com/apikey.aspx</a> (check your email to activate it).</div>
@@ -779,7 +789,7 @@
     const keys = await api('/api/keys');
     const draft = JSON.parse(JSON.stringify({ discovery: S.me.settings.discovery, minVotes: S.me.settings.minVotes, prefs: S.me.settings.prefs }));
     const P = draft.prefs;
-    const sections = [['recs', 'Recommendations'], ['layout', 'Home layout'], ['age', 'Age ratings'], ['genres', 'Genres'], ['themes', 'Themes & content'], ['people', 'People'], ['filters', 'Era, length & quality'], ['profile', 'Profile'], ['keys', 'API keys'], ['danger', 'Danger zone']];
+    const sections = [['recs', 'Recommendations'], ['layout', 'Home layout'], ['age', 'Age ratings'], ['genres', 'Genres'], ['themes', 'Themes & content'], ['people', 'People'], ['filters', 'Era, length & quality'], ['profile', 'Profile'], ['keys', 'API keys'], ...(WEB ? [['backup', 'Backup']] : []), ['danger', 'Danger zone']];
 
     app.innerHTML = `<div class="page">
     <div class="page-head"><div><span class="eyebrow">Settings</span><h1>Preferences</h1><p>Tell Reelmind exactly what you're into — and what you never want to see.</p></div></div>
@@ -894,13 +904,24 @@
 
         <section class="box" id="s-keys">
           <h3>API keys</h3>
-          <p>Shared by all profiles on this computer.</p>
+          <p>${WEB ? 'Saved in this browser and shared by all profiles in it.' : 'Shared by all profiles on this computer.'}</p>
           <div class="stack" style="gap:10px;margin-bottom:18px">
             <div class="keyline"><span class="${keys.tmdb ? 'ok-dot' : 'no-dot'}"></span>TMDb <code>${esc(keys.tmdb || 'not set')}</code>${keys.fromEnv.tmdb ? ' (from env)' : ''}</div>
             <div class="keyline"><span class="${keys.omdb ? 'ok-dot' : 'no-dot'}"></span>OMDb <code>${esc(keys.omdb || 'not set — IMDb ratings off')}</code>${keys.fromEnv.omdb ? ' (from env)' : ''}</div>
           </div>
           <a class="btn" href="#/setup">Change API keys</a>
         </section>
+
+        ${WEB ? `<section class="box" id="s-backup">
+          <h3>Backup</h3>
+          <p>Everything — profiles, ratings, preferences and API keys — lives in this browser. Clearing your browser data erases it, so download a backup now and then. You can also use a backup to move to another browser or computer.</p>
+          <div class="inline">
+            <button class="btn" id="exportBtn" type="button">Download backup</button>
+            <label class="btn btn-ghost" for="importFile">Restore from backup…</label>
+            <input type="file" id="importFile" accept="application/json,.json" hidden>
+          </div>
+          ${window.ReelmindLocal.persistent() ? '' : '<p class="note">This browser is not letting Reelmind save data (private window?). Changes will be lost when you close the tab.</p>'}
+        </section>` : ''}
 
         <section class="box" id="s-danger">
           <h3>Danger zone</h3>
@@ -1049,6 +1070,22 @@
       const { me } = await api('/api/me', { method: 'PATCH', body });
       setMe(me); toast('Profile saved'); e.target.password.value = '';
     };
+    if (WEB) {
+      $('#exportBtn').onclick = async () => {
+        const blob = new Blob([await window.ReelmindLocal.exportData()], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `reelmind-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        toast('Backup downloaded — it contains your API keys, so keep it private');
+      };
+      $('#importFile').onchange = async (e) => {
+        const f = e.target.files[0]; if (!f) return;
+        if (!confirm('Restore this backup? It replaces all profiles and ratings in this browser.')) { e.target.value = ''; return; }
+        try { await window.ReelmindLocal.importData(await f.text()); setMe(null); S.lastRecs = null; await loadStatus(); toast('Backup restored'); go('#/profiles'); } catch (err) { toast(err.message, { err: true }); }
+      };
+    }
     $('#resetBtn').onclick = async () => {
       if (!confirm('Reset your taste profile? All ratings and favorites for this profile will be erased.')) return;
       const { me } = await api('/api/me/reset', { method: 'POST' });
