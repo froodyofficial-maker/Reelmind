@@ -112,29 +112,23 @@
   function youBadge(id) {
     const it = S.inter[id];
     if (!it) return '';
-    if (it.r != null) return `<span class="you-badge" style="background:${ratingColor(it.r)}">You ★ ${it.r}</span>`;
-    if (it.ni) return '<span class="you-badge ni">Not for me</span>';
-    if (it.seed) return '<span class="you-badge">Favorite</span>';
-    if (it.w) return '<span class="you-badge wl">Watched</span>';
-    if (it.wl) return '<span class="you-badge wl">On watchlist</span>';
+    if (it.r != null) return `<span class="you-t" style="color:${ratingColor(it.r)}">★ ${it.r} yours</span>`;
+    if (it.ni) return '<span class="you-t ni">Hidden</span>';
+    if (it.seed) return '<span class="you-t">♥ Favorite</span>';
+    if (it.w) return '<span class="you-t">Watched</span>';
+    if (it.wl) return '<span class="you-t">On watchlist</span>';
     return '';
   }
 
-  function card(m, { why = true, quick = true, match = true } = {}) {
+  function card(m, { quick = true, match = true } = {}) {
     const key = m.imdb_id || `m:${m.id}`;
     const it = S.inter[m.id];
     const sub = [m.year, (m.genres || []).slice(0, 2).join(', ')].filter(Boolean).join(' · ');
-    const reason = why && m.reasons && m.reasons[0];
     return `
     <article class="card" data-id="${m.id}" tabindex="0" aria-label="${esc(m.title)}">
       <div class="poster">
         <div class="ph">${esc(m.title)}</div>
-        ${m.poster_path ? `<img loading="lazy" alt="" src="${img(m.poster_path, 'w342')}" srcset="${posterSet(m.poster_path)}" sizes="(max-width: 600px) 34vw, 190px">` : ''}
-        <div class="badge-row">
-          <span class="imdb pending" data-imdb="${esc(key)}" data-tmdb="${m.vote_average || 0}"></span>
-          <span class="you-slot">${youBadge(m.id)}</span>
-        </div>
-        ${match && m.match && !it ? `<span class="match">${m.match}% match</span>` : ''}
+        ${m.poster_path ? `<img loading="lazy" alt="" src="${img(m.poster_path, 'w342')}" srcset="${posterSet(m.poster_path)}" sizes="(max-width: 600px) 34vw, 200px">` : ''}
         ${quick ? `<div class="quick">
           <button type="button" data-q="watchlist" title="${it && it.wl ? 'Remove from watchlist' : 'Add to watchlist'}" aria-label="Watchlist">${it && it.wl ? icons.check : icons.plus}</button>
           <button type="button" data-q="seen" title="Seen it — rate it" aria-label="Seen it">${icons.eye}</button>
@@ -144,7 +138,11 @@
       <div class="card-meta">
         <div class="card-title">${esc(m.title)}</div>
         <div class="card-sub">${esc(sub)}</div>
-        ${reason ? `<div class="card-why">${esc(reason)}</div>` : ''}
+        <div class="card-stats">
+          <span class="imdb pending" data-imdb="${esc(key)}" data-tmdb="${m.vote_average || 0}"></span>
+          ${match && m.match && !it ? `<span class="match-t">${m.match}% match</span>` : ''}
+          <span class="you-slot">${youBadge(m.id)}</span>
+        </div>
       </div>
     </article>`;
   }
@@ -154,7 +152,7 @@
       const slot = $('.you-slot', c); if (slot) slot.innerHTML = youBadge(id);
       const it = S.inter[id];
       const wl = $('[data-q="watchlist"]', c); if (wl) wl.innerHTML = it && it.wl ? icons.check : icons.plus;
-      if (it) $('.match', c)?.remove();
+      if (it) $('.match-t', c)?.remove();
     }
   }
 
@@ -166,7 +164,7 @@
         ${row.subtitle ? `<span class="sub">${esc(row.subtitle)}</span>` : ''}
       </div>
       <button class="row-arrow l" aria-label="Scroll left" disabled>${icons.left}</button>
-      <div class="scroller">${row.items.map((m) => card(m, { why: row.kind !== 'seed' && row.kind !== 'watchlist' })).join('')}</div>
+      <div class="scroller">${row.items.map((m) => card(m)).join('')}</div>
       <button class="row-arrow r" aria-label="Scroll right">${icons.right}</button>
     </section>`;
   }
@@ -269,7 +267,7 @@
     if (r.name !== 'search') $('#navSearch input').value = '';
     window.scrollTo(0, 0);
 
-    const views = { setup: viewSetup, profiles: viewProfiles, onboarding: viewOnboarding, home: viewHome, search: viewSearch, library: viewLibrary, taste: viewTaste, settings: viewSettings };
+    const views = { setup: viewSetup, profiles: viewProfiles, onboarding: viewOnboarding, home: viewHome, search: viewSearch, library: viewLibrary, taste: viewTaste, settings: viewSettings, profile: viewProfile };
     try { await (views[r.name] || viewHome)(r); } catch (err) {
       if (err.status === 401 || err.code === 'NO_TMDB_KEY') return;
       app.innerHTML = `<div class="page"><div class="empty"><h3>Something went wrong</h3><p>${esc(err.message)}</p><button class="btn" onclick="location.reload()">Reload</button></div></div>`;
@@ -517,7 +515,6 @@
           ${facts.map((f) => `<span>${esc(f)}</span>`).join('')}
         </div>
         <p class="ov">${esc(h.overview)}</p>
-        <div class="why-chips">${(h.reasons || []).map((r) => `<span class="chip accent">${esc(r)}</span>`).join('')}</div>
         <div class="hero-actions">
           <button class="btn btn-light" data-hero="open" data-id="${h.id}">${h.trailer ? icons.play + ' Trailer & details' : icons.info + ' Details'}</button>
           <button class="btn" data-hero="watchlist" data-id="${h.id}">${icons.plus} Watchlist</button>
@@ -542,7 +539,8 @@
         <span>Your taste mix</span>
         <span class="mixbar">${r.tasteMix.map((g, i) => `<span style="width:${(g.value / total) * 100}%;background:${GENRE_COLORS[i % GENRE_COLORS.length]}" title="${esc(g.name)}"></span>`).join('')}</span>
         ${r.tasteMix.map((g, i) => `<span style="color:${GENRE_COLORS[i % GENRE_COLORS.length]}">${esc(g.name)}</span>`).join('<span>·</span>')}
-        <button class="btn btn-sm btn-ghost" id="rebuildBtn" style="margin-left:auto">${icons.refresh} Refresh picks</button>
+        <a class="btn btn-sm btn-ghost" href="#/settings/layout" style="margin-left:auto">Customize rows</a>
+        <button class="btn btn-sm btn-ghost" id="rebuildBtn">${icons.refresh} Refresh picks</button>
       </div>` : ''}
       ${rebuilding ? '<div class="status-bar"><span class="mini-spin"></span>Re-tuning your picks from your latest ratings…</div>' : ''}
       ${r.rows.map(rowHTML).join('')}
@@ -591,7 +589,7 @@
     const load = async () => {
       const d = await api(`/api/search?q=${encodeURIComponent(q)}&page=${page}`);
       if (S.view !== 'search' || parseHash().query.get('q') !== q) return;
-      $('#sgrid').insertAdjacentHTML('beforeend', d.results.map((m) => card(m, { why: true })).join(''));
+      $('#sgrid').insertAdjacentHTML('beforeend', d.results.map((m) => card(m)).join(''));
       if (page === 1 && !d.results.length) $('#sgrid').innerHTML = `<div class="empty"><h3>No results</h3><p>Try a different title.</p></div>`;
       watchImdb($('#sgrid'));
       $('#smore').innerHTML = d.page < d.total_pages ? '<button class="btn">Load more</button>' : '';
@@ -617,7 +615,7 @@
     app.innerHTML = `<div class="page">
       <div class="page-head"><div><span class="eyebrow">Library</span><h1>Your movies</h1><p>Everything here shapes your recommendations — and never shows up in them.</p></div></div>
       <div class="tabs">${Object.entries(tabs).map(([k, t]) => `<a class="tab ${k === tab ? 'active' : ''}" href="#/library/${k}">${t.label}<span class="n">${items.filter(t.f).length}</span></a>`).join('')}</div>
-      <div class="grid">${list.map((m) => card(m, { why: false, match: false })).join('') || `<div class="empty"><h3>Nothing here yet</h3><p>${tab === 'watchlist' ? 'Hit + on any movie to save it for later.' : 'Rate movies from their detail page.'}</p></div>`}</div>
+      <div class="grid">${list.map((m) => card(m, { match: false })).join('') || `<div class="empty"><h3>Nothing here yet</h3><p>${tab === 'watchlist' ? 'Hit + on any movie to save it for later.' : 'Rate movies from their detail page.'}</p></div>`}</div>
     </div>`;
     watchImdb(app);
   }
@@ -655,47 +653,393 @@
     </div>`;
   }
 
-  // ───────────────────────────── settings ─────────────────────────────
-  async function viewSettings() {
-    const keys = await api('/api/keys');
-    const s = S.me.settings;
-    app.innerHTML = `<div class="page"><div class="page-head"><div><span class="eyebrow">Settings</span><h1>${esc(S.me.name)}'s settings</h1></div></div>
-    <div class="settings">
-      <div class="box"><h3>Discovery</h3><p>How far off the beaten path should recommendations go? Reelmind never uses trending or sponsored lists either way.</p>
-        <form id="discForm">
-          <div class="slider-wrap">
-            <input type="range" min="0" max="1" step="0.05" name="discovery" value="${s.discovery}" aria-label="Discovery level">
-            <div class="slider-labels"><span>Crowd-pleasers OK</span><span>Balanced</span><span>Deep cuts only</span></div>
-          </div>
-          <div class="field"><label for="minVotes">Minimum votes on TMDb</label>
-            <select class="select" id="minVotes" name="minVotes">${[25, 50, 100, 250, 500, 1000].map((v) => `<option value="${v}" ${+s.minVotes === v ? 'selected' : ''}>${v}+ votes ${v <= 50 ? '(very obscure allowed)' : v >= 500 ? '(well-known only)' : ''}</option>`).join('')}</select>
-            <span class="hint">Filters out films with too few ratings to judge.</span></div>
-          <div class="inline"><button class="btn btn-primary" type="submit">Save & rebuild picks</button></div>
-        </form>
-      </div>
-      <div class="box"><h3>Profile</h3><p>Rename or set a password for this profile.</p>
-        <form id="profForm">
-          <div class="field"><label for="sname">Name</label><input class="input" id="sname" name="name" value="${esc(S.me.name)}" maxlength="40"></div>
-          <div class="field"><label for="spass">New password</label><input class="input" id="spass" name="password" type="password" autocomplete="new-password" placeholder="${S.me.hasPassword ? 'Leave blank to keep · type a space to remove' : 'Leave blank for none'}"></div>
-          <div class="inline"><button class="btn" type="submit">Save profile</button></div>
-        </form>
-      </div>
-      <div class="box"><h3>API keys</h3><p>Shared by all profiles on this machine.</p>
-        <div style="display:grid;gap:10px;margin-bottom:16px">
-          <div class="keyline"><span class="${keys.tmdb ? 'ok-dot' : 'no-dot'}"></span>TMDb <code>${esc(keys.tmdb || 'not set')}</code>${keys.fromEnv.tmdb ? ' (from env)' : ''}</div>
-          <div class="keyline"><span class="${keys.omdb ? 'ok-dot' : 'no-dot'}"></span>OMDb <code>${esc(keys.omdb || 'not set — IMDb ratings off')}</code>${keys.fromEnv.omdb ? ' (from env)' : ''}</div>
-        </div>
-        <a class="btn" href="#/setup">Change API keys</a>
-      </div>
-      <div class="box"><h3>Danger zone</h3><p>Reset wipes your ratings and favorites and restarts onboarding. Deleting removes this profile entirely.</p>
-        <div class="inline"><button class="btn btn-danger" id="resetBtn">Reset taste profile</button><button class="btn btn-danger" id="delBtn">Delete profile</button></div>
-      </div>
-    </div></div>`;
+  // ───────────────────────────── profile & stats ─────────────────────────────
+  // Shared hover tooltip for chart marks (anything with data-tip).
+  const tipEl = $('#tip');
+  document.addEventListener('pointermove', (e) => {
+    const t = e.target.closest && e.target.closest('[data-tip]');
+    if (!t) { tipEl.hidden = true; return; }
+    tipEl.textContent = t.dataset.tip; tipEl.hidden = false;
+    const r = tipEl.getBoundingClientRect();
+    tipEl.style.left = Math.min(window.innerWidth - r.width - 8, Math.max(8, e.clientX - r.width / 2)) + 'px';
+    tipEl.style.top = Math.max(8, e.clientY - r.height - 14) + 'px';
+  });
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const fmtHours = (min) => (min >= 60 ? `${Math.round(min / 6) / 10}h`.replace('.0h', 'h') : `${min}m`);
+  const LANG_NAMES = { en: 'English', hi: 'Hindi', ta: 'Tamil', te: 'Telugu', ml: 'Malayalam', ko: 'Korean', ja: 'Japanese', zh: 'Chinese', cn: 'Cantonese', fr: 'French', es: 'Spanish', de: 'German', it: 'Italian', pt: 'Portuguese', sv: 'Swedish', da: 'Danish', fa: 'Persian', tr: 'Turkish', ru: 'Russian' };
 
-    $('#discForm').onsubmit = async (e) => {
-      e.preventDefault();
-      const { me } = await api('/api/me', { method: 'PATCH', body: { settings: { discovery: +e.target.discovery.value, minVotes: +e.target.minVotes.value } } });
-      setMe(me); S.recsStale = true; toast('Saved — rebuilding your picks'); go('#/home');
+  // Vertical column chart: one series, so no legend; the max value gets a direct label.
+  function vchart(data, caption) {
+    const max = Math.max(1, ...data.map((d) => d.value));
+    const top = data.reduce((b, d, i) => (d.value > data[b].value ? i : b), 0);
+    return `<figure class="vchart" aria-label="${esc(caption)}">
+      <div class="vbars">${data.map((d, i) => `
+        <div class="vcol" data-tip="${esc(d.tip)}">
+          ${i === top && d.value ? `<span class="vval">${d.value}</span>` : ''}
+          <div class="vbar ${d.value ? '' : 'zero'}" style="height:${(d.value / max) * 100}%"></div>
+        </div>`).join('')}</div>
+      <div class="vlabels">${data.map((d) => `<span>${esc(d.label)}</span>`).join('')}</div>
+      <table class="sr-only"><caption>${esc(caption)}</caption>${data.map((d) => `<tr><th>${esc(d.label)}</th><td>${d.value}</td></tr>`).join('')}</table>
+    </figure>`;
+  }
+  // Horizontal ranked bars with the value written as text in its own column.
+  function hchart(data) {
+    const max = Math.max(1, ...data.map((d) => d.value));
+    return `<div class="hchart">${data.map((d) => `
+      <div class="hrow" data-tip="${esc(d.tip)}">
+        <span class="hname">${esc(d.name)}</span>
+        <span class="htrack"><span class="hbar" style="width:${(d.value / max) * 100}%"></span></span>
+        <span class="hval">${esc(d.label)}</span>
+      </div>`).join('')}</div>`;
+  }
+  const people = (list) => list.length ? `<div class="plist">${list.map((p) => `
+    <div class="prow"><span class="face-sm">${p.profile_path ? `<img src="${img(p.profile_path, 'w92')}" alt="">` : esc(p.name[0])}</span>
+    <span class="pname">${esc(p.name)}</span><span class="pcount">${plural(p.count, 'film')}</span></div>`).join('')}</div>` : '<p class="muted-s">Watch a few more films to see who you keep coming back to.</p>';
+  const mini = (m, label, value) => m ? `<button class="fact" data-open="${m.id}">
+      <span class="fact-poster">${m.poster_path ? `<img src="${img(m.poster_path, 'w185')}" alt="">` : ''}</span>
+      <span><small>${label}</small><b>${esc(m.title)}</b><span>${esc(value)}</span></span></button>` : '';
+
+  async function viewProfile() {
+    const st = await api('/api/stats');
+    const t = st.totals;
+    const since = new Date(st.memberSince).toLocaleDateString('en', { month: 'long', year: 'numeric' });
+    const topG = st.genres.slice(0, 2).map((g) => g.name);
+    const critic = t.vsAudience == null ? null : Math.abs(t.vsAudience) < 0.3 ? 'You rate about the same as audiences'
+      : t.vsAudience > 0 ? `You rate ${t.vsAudience.toFixed(1)} pts kinder than audiences` : `You rate ${Math.abs(t.vsAudience).toFixed(1)} pts tougher than audiences`;
+    const ratingWord = (r) => RATING_WORDS[r] ? ` (${RATING_WORDS[r]})` : '';
+
+    app.innerHTML = `<div class="page profile-page">
+      <header class="profile-head">
+        <span class="big-avatar" style="background:${st.color}">${esc(st.name[0].toUpperCase())}</span>
+        <div>
+          <span class="eyebrow">Your profile</span>
+          <h1>${esc(st.name)}</h1>
+          <p>Member since ${since}${topG.length ? ` · Mostly into <b>${esc(topG.join(' & '))}</b>` : ''}</p>
+        </div>
+        <a class="btn btn-sm" href="#/settings" style="margin-left:auto">Edit preferences</a>
+      </header>
+
+      <div class="stat-row big">
+        <div class="stat"><b>${t.watched}</b><span>movies watched</span></div>
+        <div class="stat"><b>${Math.round(t.minutes / 60)}<small>h</small></b><span>${t.minutes >= 1440 ? `≈ ${(t.minutes / 1440).toFixed(1)} days of movies` : 'hours watched'}</span></div>
+        <div class="stat"><b>${t.rated}</b><span>ratings given</span></div>
+        <div class="stat"><b>${t.avgRating ? t.avgRating.toFixed(1) : '—'}<small>/10</small></b><span>${critic ? esc(critic) : 'average rating'}</span></div>
+        <div class="stat"><b>${t.avgRuntime ? fmtRuntime(t.avgRuntime) : '—'}</b><span>average length</span></div>
+        <div class="stat"><b>${t.watchlist}</b><span>on your watchlist</span></div>
+      </div>
+
+      ${t.watched ? `
+      <div class="stats-grid">
+        <section class="box"><h3>How you rate</h3><p>${plural(t.rated, 'rating')} across the 1–10 scale.</p>
+          ${t.rated ? vchart(st.ratingHistogram.map((v, i) => ({ label: String(i + 1), value: v, tip: `Rated ${i + 1}${ratingWord(i + 1)}: ${plural(v, 'movie')}` })), 'Ratings given by score') : '<p class="muted-s">Rate movies from their detail page to see this.</p>'}
+        </section>
+        <section class="box"><h3>Your movie year</h3><p>Movies logged per month, last 12 months.</p>
+          ${vchart(st.months.map((m) => ({ label: m.label, value: m.count, tip: `${m.label} ${m.year}: ${plural(m.count, 'movie')} · ${fmtHours(m.minutes)}` })), 'Movies logged per month')}
+        </section>
+        <section class="box"><h3>Top genres</h3><p>By number of movies watched.</p>
+          ${hchart(st.genres.map((g) => ({ name: g.name, value: g.count, label: `${g.count}`, tip: `${g.name}: ${plural(g.count, 'movie')} · ${fmtHours(g.minutes)}` })))}
+        </section>
+        <section class="box"><h3>Eras</h3><p>When your movies were released.</p>
+          ${vchart(st.decades.map((d) => ({ label: `'${d.name.slice(2)}`, value: d.count, tip: `${d.name}: ${plural(d.count, 'movie')}` })), 'Movies watched by decade')}
+          ${st.languages.length > 1 ? `<div class="lang-line">${st.languages.map((l) => `<span class="chip">${esc(LANG_NAMES[l.name] || l.name.toUpperCase())} · ${l.count}</span>`).join('')}</div>` : ''}
+        </section>
+        <section class="box"><h3>Directors you watch most</h3>${people(st.directors)}</section>
+        <section class="box"><h3>Actors you watch most</h3>${people(st.actors)}</section>
+      </div>
+
+      <section class="box facts-box"><h3>Highlights</h3>
+        <div class="facts">
+          ${mini(st.highlights.longest, 'Longest movie', fmtRuntime(st.highlights.longest && st.highlights.longest.runtime))}
+          ${mini(st.highlights.shortest, 'Shortest movie', fmtRuntime(st.highlights.shortest && st.highlights.shortest.runtime))}
+          ${mini(st.highlights.oldest, 'Oldest movie', st.highlights.oldest && st.highlights.oldest.year)}
+          ${mini(st.highlights.newest, 'Newest movie', st.highlights.newest && st.highlights.newest.year)}
+        </div>
+      </section>
+
+      ${st.highlights.topRated.length ? rowHTML({ id: 'p-top', title: 'Your highest rated', items: st.highlights.topRated }) : ''}
+      ${rowHTML({ id: 'p-recent', title: 'Recently watched', items: st.highlights.recent })}
+      ${st.highlights.favorites.length ? rowHTML({ id: 'p-fav', title: 'Your 5 favorites', items: st.highlights.favorites }) : ''}
+      ` : `<div class="empty"><h3>No stats yet</h3><p>Rate movies or mark them as watched and your stats will appear here.</p></div>`}
+    </div>`;
+    wireRows(app);
+    $$('[data-open]').forEach((b) => b.onclick = () => openMovie(+b.dataset.open));
+  }
+
+  // ───────────────────────────── settings ─────────────────────────────
+  const GENRE_LIST = [[28, 'Action'], [12, 'Adventure'], [16, 'Animation'], [35, 'Comedy'], [80, 'Crime'], [99, 'Documentary'], [18, 'Drama'], [10751, 'Family'], [14, 'Fantasy'], [36, 'History'], [27, 'Horror'], [10402, 'Music'], [9648, 'Mystery'], [10749, 'Romance'], [878, 'Science Fiction'], [53, 'Thriller'], [10752, 'War'], [37, 'Western'], [10770, 'TV Movie']];
+  const LANGS = [['en', 'English'], ['hi', 'Hindi'], ['ta', 'Tamil'], ['te', 'Telugu'], ['ml', 'Malayalam'], ['ko', 'Korean'], ['ja', 'Japanese'], ['zh', 'Chinese'], ['fr', 'French'], ['es', 'Spanish'], ['de', 'German'], ['it', 'Italian'], ['pt', 'Portuguese'], ['sv', 'Swedish'], ['da', 'Danish'], ['fa', 'Persian'], ['tr', 'Turkish']];
+  const AGE_OPTS = [[0, 'G / U — all ages'], [8, 'PG — 8+'], [13, 'PG-13 — 13+'], [16, '16+'], [17, 'R — 17+'], [18, 'NC-17 / A — 18+']];
+  const THEME_SUGGEST = {
+    love: ['heist', 'time travel', 'twist ending', 'coming of age', 'dystopia', 'based on true story', 'road trip', 'revenge'],
+    avoid: ['gore', 'torture', 'sexual violence', 'animal cruelty', 'suicide', 'drug addiction', 'body horror', 'jump scare'],
+  };
+  const opt = (v, label, cur) => `<option value="${v}" ${String(cur ?? '') === String(v) ? 'selected' : ''}>${esc(label)}</option>`;
+
+  async function viewSettings(route) {
+    const keys = await api('/api/keys');
+    const draft = JSON.parse(JSON.stringify({ discovery: S.me.settings.discovery, minVotes: S.me.settings.minVotes, prefs: S.me.settings.prefs }));
+    const P = draft.prefs;
+    const sections = [['recs', 'Recommendations'], ['layout', 'Home layout'], ['age', 'Age ratings'], ['genres', 'Genres'], ['themes', 'Themes & content'], ['people', 'People'], ['filters', 'Era, length & quality'], ['profile', 'Profile'], ['keys', 'API keys'], ['danger', 'Danger zone']];
+
+    app.innerHTML = `<div class="page">
+    <div class="page-head"><div><span class="eyebrow">Settings</span><h1>Preferences</h1><p>Tell Reelmind exactly what you're into — and what you never want to see.</p></div></div>
+    <div class="settings-layout">
+      <nav class="settings-nav">${sections.map(([id, label], i) => `<button type="button" data-goto="${id}" class="${i ? '' : 'active'}">${label}</button>`).join('')}</nav>
+      <div class="settings-main">
+
+        <section class="box" id="s-recs">
+          <h3>Recommendations</h3>
+          <p>How adventurous should your picks be? Reelmind never uses trending or sponsored lists either way.</p>
+          <div class="field"><label>Discovery</label>
+            <input type="range" min="0" max="1" step="0.05" data-k="discovery" value="${draft.discovery}" aria-label="Discovery level">
+            <div class="slider-labels"><span>Crowd-pleasers OK</span><span>Balanced</span><span>Deep cuts only</span></div></div>
+          <div class="field-row">
+            <div class="field"><label for="minVotes">Minimum votes on TMDb</label>
+              <select class="select" id="minVotes" data-k="minVotes">${[25, 50, 100, 250, 500, 1000].map((v) => opt(v, `${v}+ votes`, draft.minVotes)).join('')}</select>
+              <span class="hint">Hides films with too few ratings to judge.</span></div>
+            <div class="field"><label for="langMode">Languages</label>
+              <select class="select" id="langMode" data-p="languageMode">${opt('any', 'Any language', P.languageMode)}${opt('prefer', 'Prefer my languages', P.languageMode)}${opt('only', 'Only my languages', P.languageMode)}</select>
+              <span class="hint">Pick your languages below.</span></div>
+          </div>
+          <div class="chip-select" id="langChips">${LANGS.map(([c, n]) => `<button type="button" class="tchip ${P.languages.includes(c) ? 'love' : ''}" data-lang="${c}">${n}</button>`).join('')}</div>
+        </section>
+
+        <section class="box" id="s-layout">
+          <h3>Home layout</h3>
+          <p>Choose how your recommendations are arranged on the home page.</p>
+          <div class="pref-group">
+            <h4>Genre sections <span>— one row per genre</span></h4>
+            <div class="seg" id="rowMode" role="group" aria-label="Genre rows"><button type="button" data-mode="auto">Automatic</button><button type="button" data-mode="custom">Choose my own</button></div>
+            <p class="muted-s" id="rowNote"></p>
+            <div class="chip-select" id="rowChips"></div>
+          </div>
+          <div class="pref-group">
+            <h4>Mixed row</h4>
+            <label class="check"><input type="checkbox" id="mixToggle"> Add a row that mixes genres together</label>
+            <div id="mixOpts" class="stack">
+              <p class="muted-s">Pick the genres to mix. Leave all off to mix every genre you like.</p>
+              <div class="chip-select" id="mixChips"></div>
+              <div class="field" style="max-width:320px"><label for="mixPos">Where should it go?</label>
+                <select class="select" id="mixPos"><option value="top">First row</option><option value="after">After my genre rows</option></select></div>
+            </div>
+          </div>
+          <div class="pref-group">
+            <h4>Extra rows</h4>
+            <label class="check"><input type="checkbox" data-l="seedRows"> “Because you loved…” rows</label>
+            <label class="check"><input type="checkbox" data-l="directorRow"> “From filmmakers you love”</label>
+            <label class="check"><input type="checkbox" data-l="gemsRow"> “Hidden gems”</label>
+          </div>
+        </section>
+
+        <section class="box" id="s-age">
+          <h3>Age ratings</h3>
+          <p>Keep picks inside an age-rating range. Works with US, UK, Indian, Canadian, Australian and European ratings.</p>
+          <div class="field-row">
+            <div class="field"><label for="minAge">Lowest rating to show</label>
+              <select class="select" id="minAge" data-p="minAge" data-num>${opt('', 'No minimum', P.minAge)}${AGE_OPTS.map(([v, l]) => opt(v, l, P.minAge)).join('')}</select>
+              <span class="hint">e.g. PG-13 skips kids' & family films.</span></div>
+            <div class="field"><label for="maxAge">Highest rating to show</label>
+              <select class="select" id="maxAge" data-p="maxAge" data-num>${AGE_OPTS.map(([v, l]) => opt(v, l, P.maxAge)).join('')}${opt('', 'No maximum', P.maxAge)}</select>
+              <span class="hint">e.g. PG-13 keeps things family-friendly.</span></div>
+          </div>
+          <label class="check"><input type="checkbox" data-p="includeUnrated" ${P.includeUnrated ? 'checked' : ''}> Include movies that have no age rating</label>
+        </section>
+
+        <section class="box" id="s-genres">
+          <h3>Genres</h3>
+          <p>Tap once for <b class="t-love">more of this</b>, twice for <b class="t-avoid">never show</b>, again to reset. Genres you don't touch are learned from your ratings.</p>
+          <div class="chip-select" id="genreChips">${GENRE_LIST.map(([id, n]) => `<button type="button" class="tchip ${P.loveGenres.includes(id) ? 'love' : P.avoidGenres.includes(id) ? 'avoid' : ''}" data-genre="${id}">${n}</button>`).join('')}</div>
+          <p class="note">Disliking one movie never blocks a whole genre — Reelmind steers away from movies like that one instead. Use "never show" here for genres you truly don't want.</p>
+        </section>
+
+        <section class="box" id="s-themes">
+          <h3>Themes & content</h3>
+          <p>Themes are TMDb keywords — subjects, settings and story elements.</p>
+          <div class="pref-group"><h4>Themes you love</h4><div id="pick-loveThemes"></div></div>
+          <div class="pref-group"><h4>Content to avoid <span>— movies with these are never shown</span></h4><div id="pick-avoidThemes"></div></div>
+        </section>
+
+        <section class="box" id="s-people">
+          <h3>People</h3>
+          <p>Follow directors and actors to see more of their work, or block people entirely.</p>
+          <div class="pref-group"><h4>Favourite directors & actors</h4><div id="pick-lovePeople"></div></div>
+          <div class="pref-group"><h4>Never show movies with</h4><div id="pick-avoidPeople"></div></div>
+        </section>
+
+        <section class="box" id="s-filters">
+          <h3>Era, length & quality</h3>
+          <p>Hard limits — anything outside them is left out.</p>
+          <div class="field-row">
+            <div class="field"><label for="yearFrom">Released from</label><select class="select" id="yearFrom" data-p="yearFrom" data-num>${opt('', 'Any year', P.yearFrom)}${[1940, 1950, 1960, 1970, 1980, 1990, 2000, 2010, 2015, 2020].map((y) => opt(y, `${y}`, P.yearFrom)).join('')}</select></div>
+            <div class="field"><label for="yearTo">Released up to</label><select class="select" id="yearTo" data-p="yearTo" data-num>${[1959, 1969, 1979, 1989, 1999, 2009, 2014, 2019, 2022].map((y) => opt(y, `${y}`, P.yearTo)).join('')}${opt('', 'Today', P.yearTo)}</select></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label for="runtimeMin">Shortest runtime</label><select class="select" id="runtimeMin" data-p="runtimeMin" data-num>${opt('', 'Any', P.runtimeMin)}${[60, 80, 90, 100].map((v) => opt(v, `${v} min`, P.runtimeMin)).join('')}</select></div>
+            <div class="field"><label for="runtimeMax">Longest runtime</label><select class="select" id="runtimeMax" data-p="runtimeMax" data-num>${[90, 105, 120, 135, 150, 180].map((v) => opt(v, `${Math.floor(v / 60)}h ${v % 60 ? (v % 60) + 'm' : ''}`.trim(), P.runtimeMax)).join('')}${opt('', 'Any length', P.runtimeMax)}</select></div>
+          </div>
+          <div class="field" style="max-width:320px"><label for="minRating">Minimum audience rating</label><select class="select" id="minRating" data-p="minRating" data-num>${opt('', 'Any', P.minRating)}${[5, 6, 6.5, 7, 7.5, 8].map((v) => opt(v, `${v}+ / 10`, P.minRating)).join('')}</select></div>
+        </section>
+
+        <section class="box" id="s-profile">
+          <h3>Profile</h3>
+          <p>Rename or set a password for this profile.</p>
+          <form id="profForm" class="stack">
+            <div class="field-row">
+              <div class="field"><label for="sname">Name</label><input class="input" id="sname" name="name" value="${esc(S.me.name)}" maxlength="40"></div>
+              <div class="field"><label for="spass">New password</label><input class="input" id="spass" name="password" type="password" autocomplete="new-password" placeholder="${S.me.hasPassword ? 'Blank = keep · space = remove' : 'Leave blank for none'}"></div>
+            </div>
+            <div><button class="btn" type="submit">Save profile</button></div>
+          </form>
+        </section>
+
+        <section class="box" id="s-keys">
+          <h3>API keys</h3>
+          <p>Shared by all profiles on this computer.</p>
+          <div class="stack" style="gap:10px;margin-bottom:18px">
+            <div class="keyline"><span class="${keys.tmdb ? 'ok-dot' : 'no-dot'}"></span>TMDb <code>${esc(keys.tmdb || 'not set')}</code>${keys.fromEnv.tmdb ? ' (from env)' : ''}</div>
+            <div class="keyline"><span class="${keys.omdb ? 'ok-dot' : 'no-dot'}"></span>OMDb <code>${esc(keys.omdb || 'not set — IMDb ratings off')}</code>${keys.fromEnv.omdb ? ' (from env)' : ''}</div>
+          </div>
+          <a class="btn" href="#/setup">Change API keys</a>
+        </section>
+
+        <section class="box" id="s-danger">
+          <h3>Danger zone</h3>
+          <p>Reset wipes this profile's ratings and favorites and restarts onboarding. Delete removes the profile entirely.</p>
+          <div class="inline"><button class="btn btn-danger" id="resetBtn">Reset taste profile</button><button class="btn btn-danger" id="delBtn">Delete profile</button></div>
+        </section>
+      </div>
+    </div>
+    <div class="savebar" id="savebar" hidden>
+      <span>You have unsaved preference changes</span>
+      <div class="inline"><button class="btn btn-ghost btn-sm" id="discardBtn">Discard</button><button class="btn btn-primary btn-sm" id="saveBtn">Save & update my picks</button></div>
+    </div>
+    </div>`;
+
+    const dirty = () => { $('#savebar').hidden = false; };
+
+    // Home layout controls
+    const L = P.layout;
+    let rowMode = L.rowGenres.length ? 'custom' : 'auto';
+    const layoutGenres = GENRE_LIST.filter(([id]) => id !== 10770);
+    const renderLayout = () => {
+      $$('#rowMode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === rowMode));
+      $('#rowNote').textContent = rowMode === 'auto'
+        ? 'Rows follow the genres you like most, strongest first.'
+        : (L.rowGenres.length ? 'Rows appear in the order you tap them. Tap again to remove.' : 'Tap genres to give each its own row, in the order you tap them.');
+      $('#rowChips').hidden = rowMode === 'auto';
+      $('#rowChips').innerHTML = layoutGenres.map(([id, n]) => { const i = L.rowGenres.indexOf(id); return `<button type="button" class="tchip ${i >= 0 ? 'love on' : ''}" data-rg="${id}">${i >= 0 ? `<i class="ord">${i + 1}</i>` : ''}${n}</button>`; }).join('');
+      $('#mixToggle').checked = L.mixRow;
+      $('#mixOpts').hidden = !L.mixRow;
+      $('#mixChips').innerHTML = layoutGenres.map(([id, n]) => `<button type="button" class="tchip ${L.mixGenres.includes(id) ? 'love' : ''}" data-mg="${id}">${n}</button>`).join('');
+      $('#mixPos').value = L.mixPosition;
+      $$('[data-l]').forEach((c) => { c.checked = !!L[c.dataset.l]; });
+    };
+    renderLayout();
+    const toggleIn = (arr, id) => { const i = arr.indexOf(id); if (i >= 0) arr.splice(i, 1); else arr.push(id); };
+    $('#rowMode').onclick = (e) => { const b = e.target.closest('[data-mode]'); if (!b) return; rowMode = b.dataset.mode; if (rowMode === 'auto') L.rowGenres = []; renderLayout(); dirty(); };
+    $('#rowChips').onclick = (e) => { const b = e.target.closest('[data-rg]'); if (!b) return; toggleIn(L.rowGenres, +b.dataset.rg); renderLayout(); dirty(); };
+    $('#mixToggle').onchange = (e) => { L.mixRow = e.target.checked; renderLayout(); dirty(); };
+    $('#mixChips').onclick = (e) => { const b = e.target.closest('[data-mg]'); if (!b) return; toggleIn(L.mixGenres, +b.dataset.mg); renderLayout(); dirty(); };
+    $('#mixPos').onchange = (e) => { L.mixPosition = e.target.value; dirty(); };
+    $$('[data-l]').forEach((c) => c.addEventListener('change', () => { L[c.dataset.l] = c.checked; dirty(); }));
+    if (route && route.arg) {
+      setTimeout(() => {
+        const sec = $(`#s-${route.arg}`);
+        if (sec) { sec.scrollIntoView({ block: 'start' }); $$('.settings-nav button').forEach((x) => x.classList.toggle('active', x.dataset.goto === route.arg)); }
+      }, 50);
+    }
+
+    // Simple fields
+    $$('[data-k]').forEach((el) => el.addEventListener('input', () => { draft[el.dataset.k] = +el.value; dirty(); }));
+    $$('[data-p]').forEach((el) => el.addEventListener('change', () => {
+      const k = el.dataset.p;
+      P[k] = el.type === 'checkbox' ? el.checked : el.dataset.num !== undefined ? (el.value === '' ? null : +el.value) : el.value;
+      dirty();
+    }));
+    $('#langChips').onclick = (e) => {
+      const b = e.target.closest('[data-lang]'); if (!b) return;
+      const c = b.dataset.lang; const i = P.languages.indexOf(c);
+      if (i >= 0) P.languages.splice(i, 1); else P.languages.push(c);
+      b.classList.toggle('love', i < 0);
+      if (P.languages.length && P.languageMode === 'any') { P.languageMode = 'prefer'; $('#langMode').value = 'prefer'; }
+      dirty();
+    };
+    $('#genreChips').onclick = (e) => {
+      const b = e.target.closest('[data-genre]'); if (!b) return;
+      const id = +b.dataset.genre;
+      const state = P.loveGenres.includes(id) ? 'love' : P.avoidGenres.includes(id) ? 'avoid' : '';
+      P.loveGenres = P.loveGenres.filter((x) => x !== id); P.avoidGenres = P.avoidGenres.filter((x) => x !== id);
+      const next = state === '' ? 'love' : state === 'love' ? 'avoid' : '';
+      if (next === 'love') P.loveGenres.push(id); if (next === 'avoid') P.avoidGenres.push(id);
+      b.className = 'tchip ' + next;
+      dirty();
+    };
+
+    // Search-as-you-type pickers for themes and people.
+    const picker = (key, kind, tone) => {
+      const host = $(`#pick-${key}`);
+      const render = () => {
+        const list = P[key];
+        host.innerHTML = `
+          <div class="picked">${list.map((x) => `<span class="tchip ${tone} on">${kind === 'people' && x.profile_path ? `<img src="${img(x.profile_path, 'w45')}" alt="">` : ''}${esc(x.name)}<button type="button" data-rm="${x.id}" aria-label="Remove ${esc(x.name)}">×</button></span>`).join('') || '<span class="none">None yet</span>'}</div>
+          <div class="picker"><span class="picker-icon">${icons.search}</span><input class="input" placeholder="${kind === 'people' ? 'Search for a director or actor…' : 'Search themes, e.g. “space”, “heist”…'}" autocomplete="off"><div class="dropdown" hidden></div></div>
+          ${kind === 'themes' ? `<div class="suggest"><span>Quick add:</span>${THEME_SUGGEST[tone].filter((t) => !list.some((x) => x.name.toLowerCase() === t)).map((t) => `<button type="button" class="tchip ghost" data-sug="${esc(t)}">+ ${esc(t)}</button>`).join('')}</div>` : ''}`;
+        const input = $('input', host); const dd = $('.dropdown', host);
+        const add = (item) => {
+          if (P[key].some((x) => x.id === item.id)) return;
+          const other = key.startsWith('love') ? key.replace('love', 'avoid') : key.replace('avoid', 'love');
+          P[other] = P[other].filter((x) => x.id !== item.id);
+          P[key].push(item); dirty(); render();
+          const otherHost = $(`#pick-${other}`); if (otherHost && otherHost.renderPicker) otherHost.renderPicker();
+        };
+        input.addEventListener('input', debounce(async () => {
+          const q = input.value.trim();
+          if (q.length < 2) { dd.hidden = true; return; }
+          try {
+            const { results } = await api(`/api/lookup/${kind}?q=${encodeURIComponent(q)}`);
+            dd.innerHTML = results.length ? results.map((r, i) => `<button type="button" data-i="${i}">${kind === 'people' ? `<span class="face-sm">${r.profile_path ? `<img src="${img(r.profile_path, 'w45')}" alt="">` : esc(r.name[0])}</span><span><b>${esc(r.name)}</b><small>${esc([r.dept, r.known].filter(Boolean).join(' · '))}</small></span>` : esc(r.name)}</button>`).join('') : '<div class="dd-empty">No matches</div>';
+            dd.hidden = false;
+            dd.onclick = (e) => { const b = e.target.closest('[data-i]'); if (!b) return; const r = results[+b.dataset.i]; add(kind === 'people' ? { id: r.id, name: r.name, dept: r.dept, profile_path: r.profile_path } : { id: r.id, name: r.name }); };
+          } catch (err) { toast(err.message, { err: true }); }
+        }, 300));
+        input.addEventListener('blur', () => setTimeout(() => { dd.hidden = true; }, 200));
+        host.onclick = async (e) => {
+          const rm = e.target.closest('[data-rm]');
+          if (rm) { P[key] = P[key].filter((x) => x.id !== +rm.dataset.rm); dirty(); render(); return; }
+          const sug = e.target.closest('[data-sug]');
+          if (sug) {
+            sug.disabled = true;
+            try {
+              const { results } = await api(`/api/lookup/themes?q=${encodeURIComponent(sug.dataset.sug)}`);
+              const hit = results.find((r) => r.name.toLowerCase() === sug.dataset.sug) || results[0];
+              if (hit) add({ id: hit.id, name: hit.name }); else toast('No TMDb theme found for that');
+            } catch (err) { toast(err.message, { err: true }); sug.disabled = false; }
+          }
+        };
+      };
+      host.renderPicker = render;
+      render();
+    };
+    picker('loveThemes', 'themes', 'love'); picker('avoidThemes', 'themes', 'avoid');
+    picker('lovePeople', 'people', 'love'); picker('avoidPeople', 'people', 'avoid');
+
+    // Section nav (buttons, since the URL hash is used for routing).
+    $('.settings-nav').onclick = (e) => {
+      const b = e.target.closest('[data-goto]'); if (!b) return;
+      $(`#s-${b.dataset.goto}`).scrollIntoView({ behavior: 'smooth', block: 'start' });
+      $$('.settings-nav button').forEach((x) => x.classList.toggle('active', x === b));
+    };
+
+    $('#discardBtn').onclick = () => viewSettings();
+    $('#saveBtn').onclick = async () => {
+      const btn = $('#saveBtn'); btn.disabled = true; btn.textContent = 'Saving…';
+      try {
+        const { me } = await api('/api/me', { method: 'PATCH', body: { settings: draft } });
+        setMe(me); S.recsStale = true; S.lastRecs && (S.lastRecs.builtAt = 0);
+        $('#savebar').hidden = true;
+        toast('Saved — your picks are being updated', { action: 'See picks', onAction: () => go('#/home') });
+      } catch (err) { toast(err.message, { err: true }); }
+      btn.disabled = false; btn.textContent = 'Save & update my picks';
     };
     $('#profForm').onsubmit = async (e) => {
       e.preventDefault();
@@ -703,7 +1047,7 @@
       const pw = e.target.password.value;
       if (pw) body.password = pw.trim() ? pw : '';
       const { me } = await api('/api/me', { method: 'PATCH', body });
-      setMe(me); toast('Profile saved'); viewSettings();
+      setMe(me); toast('Profile saved'); e.target.password.value = '';
     };
     $('#resetBtn').onclick = async () => {
       if (!confirm('Reset your taste profile? All ratings and favorites for this profile will be erased.')) return;
@@ -740,7 +1084,7 @@
     api(`/api/movie/${id}/more`).then((r) => {
       if (token !== modalToken || !r.items.length) return;
       $('#moreHost').innerHTML = `<section class="row more-row" style="margin-top:0"><div class="row-head" style="padding:0"><h2>More like this</h2><span class="sub">Filtered for your taste</span></div>
-        <div class="scroller">${r.items.map((m) => card(m, { why: true })).join('')}</div></section>`;
+        <div class="scroller">${r.items.map((m) => card(m)).join('')}</div></section>`;
       watchImdb($('#moreHost'));
     }).catch(() => {});
   }
@@ -748,7 +1092,7 @@
   function renderModal(d, { focusRating, autoplay }) {
     const m = d.movie; const imdb = d.imdb; const you = S.inter[m.id] || {};
     const prevMore = $('#moreHost') ? $('#moreHost').innerHTML : '';
-    const facts = [m.year, imdb && imdb.rated ? `<span class="cert">${esc(imdb.rated)}</span>` : '', fmtRuntime(m.runtime), m.genres.map((g) => esc(g.name)).join(', '), m.spoken_languages && m.spoken_languages[0] && m.original_language !== 'en' ? esc(m.spoken_languages[0]) : '']
+    const facts = [m.year, (m.certification && m.certification.label) || (imdb && imdb.rated) ? `<span class="cert">${esc((m.certification && m.certification.label) || imdb.rated)}</span>` : '', fmtRuntime(m.runtime), m.genres.map((g) => esc(g.name)).join(', '), m.spoken_languages && m.spoken_languages[0] && m.original_language !== 'en' ? esc(m.spoken_languages[0]) : '']
       .filter(Boolean).join('<span class="dot"></span>');
     const scores = [];
     if (imdb && imdb.rating) scores.push(`<div class="score"><span class="logo imdb-l">IMDb</span><div><b>${imdb.rating.toFixed(1)}</b><span style="color:var(--muted)">/10</span><small>${fmtVotes(imdb.votes)} votes</small></div></div>`);

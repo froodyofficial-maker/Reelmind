@@ -13,6 +13,7 @@ const auth = require('./lib/auth');
 const tmdb = require('./lib/tmdb');
 const omdb = require('./lib/omdb');
 const rec = require('./lib/recommender');
+const prefsLib = require('./lib/prefs');
 
 const PORT = Number(process.env.PORT) || 4747;
 const HOST = process.env.HOST || '127.0.0.1';
@@ -70,7 +71,7 @@ function compactInteractions(u) {
 }
 
 function meView(u) {
-  return { ...publicUser(u), settings: u.settings, createdAt: u.createdAt, interactions: compactInteractions(u) };
+  return { ...publicUser(u), settings: { ...u.settings, prefs: prefsLib.get(u) }, createdAt: u.createdAt, interactions: compactInteractions(u) };
 }
 
 const mask = (k) => (k ? `${k.slice(0, 4)}…${k.slice(-4)}` : null);
@@ -96,7 +97,7 @@ function touch(user) {
 async function ensureRecs(user, { force = false } = {}) {
   if (building.has(user.id)) return building.get(user.id);
   const r = user.recs;
-  if (!force && r && !r.dirty && Date.now() - r.builtAt < 12 * 3600e3) return r;
+  if (!force && r && !r.dirty && r.v === rec.RECS_VERSION && Date.now() - r.builtAt < 12 * 3600e3) return r;
   const v0 = user.version || 0;
   const p = rec.buildRecommendations(user, (msg) => progress.set(user.id, msg))
     .then((out) => {
@@ -127,6 +128,8 @@ async function upsertInteraction(user, id, patch) {
   if (patch.notInterested) { it.watchlist = false; }
   if (typeof patch.rating === 'number') { it.watched = true; it.notInterested = false; it.watchlist = false; }
   if (patch.watchlist) { it.notInterested = false; }
+  if ((it.watched || it.rating != null) && !it.watchedAt) it.watchedAt = Date.now();
+  if (!it.watched && it.rating == null) delete it.watchedAt;
   const empty = it.rating == null && !it.watched && !it.watchlist && !it.notInterested && !it.seed;
   if (empty) delete user.interactions[id]; else user.interactions[id] = it;
   touch(user);
@@ -224,6 +227,8 @@ route('PATCH', '/api/me', (req, res, { body }) => {
     const s = body.settings;
     if (s.discovery !== undefined) u.settings.discovery = Math.max(0, Math.min(1, Number(s.discovery) || 0));
     if (s.minVotes !== undefined) u.settings.minVotes = Math.max(10, Math.min(5000, Number(s.minVotes) || 100));
+    if (s.prefs && typeof s.prefs === 'object') u.settings.prefs = prefsLib.sanitize(s.prefs, u.settings.prefs);
+    u.impressions = {}; // settings changed → start rotation fresh
     touch(u);
   }
   db.save();
@@ -237,6 +242,18 @@ route('DELETE', '/api/me', (req, res) => {
   db.save();
   res.setHeader('set-cookie', 'rm_sid=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0');
   return { ok: true };
+});
+
+// Pickers for Settings → Advanced preferences.
+route('GET', '/api/lookup/themes', async (req, res, { query }) => {
+  needUser(req); needKeys();
+  const q = String(query.get('q') || '').trim();
+  return { results: q.length < 2 ? [] : await tmdb.searchKeywords(q) };
+});
+route('GET', '/api/lookup/people', async (req, res, { query }) => {
+  needUser(req); needKeys();
+  const q = String(query.get('q') || '').trim();
+  return { results: q.length < 2 ? [] : await tmdb.searchPeople(q) };
 });
 
 route('POST', '/api/me/reset', (req) => {
@@ -401,6 +418,78 @@ route('GET', '/api/library', async (req) => {
     };
   }).sort((a, b) => b.updatedAt - a.updatedAt);
   return { items };
+});
+
+// Profile & stats: hours watched, rating habits, top genres/people, activity.
+route('GET', '/api/stats', async (req) => {
+  const u = needUser(req); needKeys();
+  const entries = Object.entries(u.interactions || {});
+  const det = await tmdb.detailsMany(entries.map(([id]) => Number(id)));
+  const watched = [];
+  let watchlist = 0; let hidden = 0;
+  for (const [id, it] of entries) {
+    if (it.watchlist && !it.watched && it.rating == null) watchlist++;
+    if (it.notInterested) hidden++;
+    if (!(it.watched || it.rating != null || it.seed)) continue;
+    const m = det.get(Number(id)) || { id: Number(id), ...(it.snap || {}) };
+    watched.push({ it, m });
+  }
+  const tally = (pairs) => {
+    const map = new Map();
+    for (const { key, name, extra, minutes } of pairs) {
+      const e = map.get(key) || { name, count: 0, minutes: 0, ...extra };
+      e.count++; e.minutes += minutes || 0; map.set(key, e);
+    }
+    return [...map.values()].sort((a, b) => b.count - a.count || b.minutes - a.minutes);
+  };
+  const rt = (m) => m.runtime || 0;
+  const minutes = watched.reduce((a, { m }) => a + rt(m), 0);
+  const rated = watched.filter(({ it }) => it.rating != null);
+  const hist = Array(10).fill(0);
+  rated.forEach(({ it }) => hist[it.rating - 1]++);
+  const vsAudience = rated.filter(({ m }) => m.vote_average).map(({ it, m }) => it.rating - m.vote_average);
+  const months = [];
+  const now = new Date();
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    months.push({ key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, label: d.toLocaleString('en', { month: 'short' }), year: d.getFullYear(), count: 0, minutes: 0 });
+  }
+  for (const { it, m } of watched) {
+    const d = new Date(it.watchedAt || it.updatedAt || u.createdAt);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const slot = months.find((x) => x.key === key);
+    if (slot) { slot.count++; slot.minutes += rt(m); }
+  }
+  const card = ({ it, m }) => ({ id: m.id, title: m.title, year: m.year, poster_path: m.poster_path, runtime: m.runtime || null, rating: it.rating ?? null, seed: !!it.seed });
+  const withRuntime = watched.filter(({ m }) => m.runtime);
+  const withYear = watched.filter(({ m }) => Number(m.year));
+  const by = (arr, f) => arr.slice().sort(f)[0];
+  return {
+    name: u.name, color: u.color, memberSince: u.createdAt,
+    totals: {
+      watched: watched.length, minutes, rated: rated.length,
+      avgRating: rated.length ? rated.reduce((a, { it }) => a + it.rating, 0) / rated.length : null,
+      avgRuntime: withRuntime.length ? Math.round(withRuntime.reduce((a, { m }) => a + m.runtime, 0) / withRuntime.length) : null,
+      vsAudience: vsAudience.length ? vsAudience.reduce((a, b) => a + b, 0) / vsAudience.length : null,
+      watchlist, hidden,
+    },
+    ratingHistogram: hist,
+    genres: tally(watched.flatMap(({ m }) => (m.genres || []).map((g) => ({ key: g.id, name: g.name, minutes: rt(m) })))).slice(0, 8),
+    directors: tally(watched.flatMap(({ m }) => (m.directors || []).map((p) => ({ key: p.id, name: p.name, extra: { profile_path: p.profile_path || null } })))).filter((x) => x.count > 1 || watched.length < 15).slice(0, 6),
+    actors: tally(watched.flatMap(({ m }) => (m.cast || []).slice(0, 6).map((p) => ({ key: p.id, name: p.name, extra: { profile_path: p.profile_path || null } })))).filter((x) => x.count > 1 || watched.length < 15).slice(0, 6),
+    decades: tally(withYear.map(({ m }) => { const d = Math.floor(Number(m.year) / 10) * 10; return { key: d, name: `${d}s`, minutes: rt(m) }; })).sort((a, b) => a.name.localeCompare(b.name)),
+    languages: tally(watched.filter(({ m }) => m.original_language).map(({ m }) => ({ key: m.original_language, name: m.original_language, minutes: rt(m) }))).slice(0, 6),
+    months,
+    highlights: {
+      topRated: rated.slice().sort((a, b) => b.it.rating - a.it.rating || (b.it.updatedAt - a.it.updatedAt)).slice(0, 8).map(card),
+      favorites: watched.filter(({ it }) => it.seed).map(card),
+      recent: watched.slice().sort((a, b) => (b.it.watchedAt || b.it.updatedAt) - (a.it.watchedAt || a.it.updatedAt)).slice(0, 8).map(card),
+      longest: withRuntime.length ? card(by(withRuntime, (a, b) => b.m.runtime - a.m.runtime)) : null,
+      shortest: withRuntime.length ? card(by(withRuntime, (a, b) => a.m.runtime - b.m.runtime)) : null,
+      oldest: withYear.length ? card(by(withYear, (a, b) => a.m.year - b.m.year)) : null,
+      newest: withYear.length ? card(by(withYear, (a, b) => b.m.year - a.m.year)) : null,
+    },
+  };
 });
 
 route('GET', '/api/taste', async (req) => {

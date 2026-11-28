@@ -22,6 +22,7 @@
       <a href="#/home" data-nav="home">For you</a>
       <a href="#/library" data-nav="library">Library</a>
       <a href="#/taste" data-nav="taste">Taste</a>
+      <a href="#/profile" data-nav="profile">Profile</a>
     </nav>
     <form class="nav-search" id="navSearch" role="search">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -31,6 +32,7 @@
       <button class="avatar-btn" id="avatarBtn" aria-haspopup="menu" aria-expanded="false"></button>
       <div class="menu" id="userMenu" role="menu" hidden>
         <div class="menu-head" id="menuHead"></div>
+        <a href="#/profile" role="menuitem">Profile & stats</a>
         <a href="#/settings" role="menuitem">Settings</a>
         <button type="button" data-action="switch-profile" role="menuitem">Switch profile</button>
       </div>
@@ -50,6 +52,7 @@
   </div>
 
   <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="tip" class="tip" role="tooltip" hidden></div>
   <script src="/js/app.js"></script>
 </body>
 </html>
